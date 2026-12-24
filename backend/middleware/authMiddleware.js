@@ -1,72 +1,43 @@
-// Authentication middleware
-const jwt = require("jsonwebtoken");
+const { authClient, createUserClient } = require("../config/supabase");
 
-// ========================================
-// AUTHENTICATION MIDDLEWARE
-// ========================================
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
   try {
-    // 1. Get authorization header
     const authHeader = req.headers.authorization;
 
-    // 2. Check whether token exists
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
-        message: "Access denied. Authentication token required."
+        message: "Authentication required.",
       });
     }
 
-    // 3. Extract token
-    const token = authHeader.split(" ")[1];
-
+    const token = authHeader.slice("Bearer ".length).trim();
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: "Invalid authorization format"
+        message: "Access token missing.",
       });
     }
 
-    // 4. Verify token
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
+    if (!authClient) {
+      return res.status(503).json({
+        success: false,
+        message: "Supabase is not configured.",
+      });
+    }
 
-    // 5. Extract user ID from token payload
-    const userId = decoded.id || decoded._id || decoded.userId;
-
-    if (!userId) {
+    const { data, error } = await authClient.auth.getUser(token);
+    if (error || !data.user) {
       return res.status(401).json({
         success: false,
-        message: "Invalid authentication token"
+        message: "Invalid or expired session.",
       });
     }
 
-    // 6. Attach authenticated user to request
-    req.user = {
-      id: userId
-    };
-
-    // 7. Allow request to continue
+    req.user = data.user;
+    req.supabase = createUserClient(token);
     next();
-
   } catch (error) {
-
-    if (error.name === "TokenExpiredError") {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication token has expired"
-      });
-    }
-
-    if (error.name === "JsonWebTokenError") {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid authentication token"
-      });
-    }
-
     next(error);
   }
 };

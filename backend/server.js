@@ -1,11 +1,9 @@
 // Server entry point
 
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();
-
-// Database connection
-const connectDB = require("./config/db");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 // Routes
 const authRoutes = require("./routes/authRoutes");
@@ -47,18 +45,6 @@ app.use(errorMiddleware);
 // Server port
 const PORT = process.env.PORT || 5000;
 
-// Start server after connecting to MongoDB
-const startServer = async () => {
-  try {
-    await connectDB();
-
-    app.listen(PORT, () => {
-      console.log(`TaskFlow server running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error("Failed to start TaskFlow:", error.message);
-    process.exit(1);
-  }
-};
-
-startServer();
+app.listen(PORT, () => {
+  console.log(`TaskFlow server running on port ${PORT}`);
+});

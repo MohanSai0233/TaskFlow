@@ -90,6 +90,30 @@ const validateTask = validateMiddleware([
     ) {
       return "Please provide a valid due date";
     }
+  },
+
+  (req) => {
+    const { dueTime } = req.body;
+
+    if (
+      dueTime !== undefined &&
+      dueTime !== null &&
+      typeof dueTime !== "string"
+    ) {
+      return "Due time must be a string";
+    }
+  },
+
+  (req) => {
+    const { assignee } = req.body;
+
+    if (
+      assignee !== undefined &&
+      assignee !== null &&
+      typeof assignee !== "string"
+    ) {
+      return "Assignee must be a string";
+    }
   }
 
 ]);
@@ -107,7 +131,9 @@ const validateTaskUpdate = validateMiddleware([
       "description",
       "status",
       "priority",
-      "dueDate"
+      "dueDate",
+      "dueTime",
+      "assignee"
     ];
 
     const providedFields = Object.keys(req.body);
@@ -195,8 +221,31 @@ const validateTaskUpdate = validateMiddleware([
     ) {
       return "Please provide a valid due date";
     }
-  }
+  },
 
+  (req) => {
+    const { dueTime } = req.body;
+
+    if (
+      dueTime !== undefined &&
+      dueTime !== null &&
+      typeof dueTime !== "string"
+    ) {
+      return "Due time must be a string";
+    }
+  },
+
+  (req) => {
+    const { assignee } = req.body;
+
+    if (
+      assignee !== undefined &&
+      assignee !== null &&
+      typeof assignee !== "string"
+    ) {
+      return "Assignee must be a string";
+    }
+  }
 ]);
 
 

@@ -1,275 +1,140 @@
-// Contains reusable business logic
-const mongoose = require("mongoose");
-const Task = require("../models/Task");
-
-// ========================================
-// HELPER: VALIDATE TASK ID
-// ========================================
-
-const validateTaskId = (taskId) => {
-
-  if (!mongoose.isValidObjectId(taskId)) {
-    const error = new Error("Invalid task ID");
-    error.statusCode = 400;
-    throw error;
-  }
-};
-
-
-// ========================================
-// CREATE TASK
-// ========================================
-
-const createTask = async (userId, taskData) => {
-
-  // Create task and associate it with logged-in user
-  const task = await Task.create({
-    title: taskData.title.trim(),
-    description: taskData.description || "",
-    priority: taskData.priority || "medium",
-    status: taskData.status || "pending",
-    dueDate: taskData.dueDate || null,
-    user: userId
-  });
-
-  return task;
-};
-
-
-// ========================================
-// GET ALL TASKS
-// ========================================
-
-const getTasks = async (userId, filters = {}) => {
-
-  const {
-    status,
-    priority,
-    search,
-    page = 1,
-    limit = 10
-  } = filters;
-
-  // Build MongoDB query
-  const query = {
-    user: userId
-  };
-
-  // Filter by status
-  if (status) {
-    query.status = status;
-  }
-
-  // Filter by priority
-  if (priority) {
-    query.priority = priority;
-  }
-
-  // Search by title or description
-  if (search && search.trim()) {
-
-    const escapedSearch = search.trim().replace(
-      /[.*+?^${}()|[\]\\]/g,
-      "\\$&"
-    );
-
-    const searchRegex = new RegExp(
-      escapedSearch,
-      "i"
-    );
-
-    query.$or = [
-      { title: searchRegex },
-      { description: searchRegex }
-    ];
-  }
-
-  // Pagination calculations
-  const skip = (page - 1) * limit;
-
-  // Fetch tasks and total count simultaneously
-  const [tasks, total] = await Promise.all([
-
-    Task.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit),
-
-    Task.countDocuments(query)
-
-  ]);
+const serializeTask = (task) => {
+  if (!task) return null;
 
   return {
-    tasks,
-    total
+    id: task.id,
+    userId: task.user_id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    dueDate: task.due_date,
+    dueTime: task.due_time,
+    assignee: task.assignee,
+    createdAt: task.created_at,
+    updatedAt: task.updated_at,
   };
 };
 
-
-// ========================================
-// GET SINGLE TASK
-// ========================================
-
-const getTaskById = async (userId, taskId) => {
-
-  // Validate MongoDB ID
-  validateTaskId(taskId);
-
-  // Find task belonging to the authenticated user
-  const task = await Task.findOne({
-    _id: taskId,
-    user: userId
-  });
-
-  if (!task) {
-    const error = new Error("Task not found");
-    error.statusCode = 404;
-    throw error;
-  }
-
-  return task;
+const throwSupabaseError = (error) => {
+  if (error) throw error;
 };
 
-
-// ========================================
-// UPDATE TASK
-// ========================================
-
-const updateTask = async (userId, taskId, updates) => {
-
-  // Validate MongoDB ID
-  validateTaskId(taskId);
-
-  // Find and update only the authenticated user's task
-  const task = await Task.findOneAndUpdate(
-    {
-      _id: taskId,
-      user: userId
-    },
-    {
-      $set: updates
-    },
-    {
-      new: true,
-      runValidators: true
-    }
-  );
-
-  if (!task) {
-    const error = new Error("Task not found");
-    error.statusCode = 404;
-    throw error;
-  }
-
-  return task;
-};
-
-
-// ========================================
-// DELETE TASK
-// ========================================
-
-const deleteTask = async (userId, taskId) => {
-
-  // Validate MongoDB ID
-  validateTaskId(taskId);
-
-  // Delete only if task belongs to authenticated user
-  const task = await Task.findOneAndDelete({
-    _id: taskId,
-    user: userId
-  });
-
-  if (!task) {
-    const error = new Error("Task not found");
-    error.statusCode = 404;
-    throw error;
-  }
-
-  return task;
-};
-
-
-// ========================================
-// GET TASK STATISTICS
-// ========================================
-
-const getTaskStats = async (userId) => {
-
-  // Current date for overdue calculation
-  const currentDate = new Date();
-
-  // Run database queries simultaneously
-  const [
-    totalTasks,
-    pendingTasks,
-    inProgressTasks,
-    completedTasks,
-    overdueTasks,
-    highPriorityTasks
-  ] = await Promise.all([
-
-    // Total number of tasks
-    Task.countDocuments({
-      user: userId
-    }),
-
-    // Pending tasks
-    Task.countDocuments({
-      user: userId,
-      status: "pending"
-    }),
-
-    // In-progress tasks
-    Task.countDocuments({
-      user: userId,
-      status: "in-progress"
-    }),
-
-    // Completed tasks
-    Task.countDocuments({
-      user: userId,
-      status: "completed"
-    }),
-
-    // Overdue tasks that are not completed
-    Task.countDocuments({
-      user: userId,
-      status: { $ne: "completed" },
-      dueDate: { $lt: currentDate }
-    }),
-
-    // High-priority tasks that are not completed
-    Task.countDocuments({
-      user: userId,
-      priority: "high",
-      status: { $ne: "completed" }
+const createTask = async (supabase, userId, taskData) => {
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({
+      user_id: userId,
+      title: taskData.title,
+      description: taskData.description || "",
+      status: taskData.status || "pending",
+      priority: taskData.priority || "medium",
+      due_date: taskData.dueDate || null,
+      due_time: taskData.dueTime || null,
+      assignee: taskData.assignee || null,
     })
+    .select()
+    .single();
 
-  ]);
-
-  // Calculate completion percentage
-  const completionRate = totalTasks === 0
-    ? 0
-    : Number(
-        ((completedTasks / totalTasks) * 100).toFixed(2)
-      );
-
-  return {
-    totalTasks,
-    pendingTasks,
-    inProgressTasks,
-    completedTasks,
-    overdueTasks,
-    highPriorityTasks,
-    completionRate
-  };
+  throwSupabaseError(error);
+  return serializeTask(data);
 };
 
+const getTasks = async (supabase, userId, filters = {}) => {
+  let query = supabase
+    .from("tasks")
+    .select("*", { count: "exact" })
+    .eq("user_id", userId);
 
-// ========================================
-// EXPORT TASK SERVICES
-// ========================================
+  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.priority) query = query.eq("priority", filters.priority);
+  if (filters.search) query = query.ilike("title", `%${filters.search}%`);
+
+  const page = Math.max(1, Number(filters.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(filters.limit) || 10));
+  const from = (page - 1) * limit;
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: false })
+    .range(from, from + limit - 1);
+
+  throwSupabaseError(error);
+  return { tasks: data.map(serializeTask), total: count || 0 };
+};
+
+const getTaskById = async (supabase, userId, id) => {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  throwSupabaseError(error);
+  return serializeTask(data);
+};
+
+const updateTask = async (supabase, userId, id, taskData) => {
+  const updates = {};
+  if (taskData.title !== undefined) updates.title = taskData.title;
+  if (taskData.description !== undefined) updates.description = taskData.description;
+  if (taskData.status !== undefined) updates.status = taskData.status;
+  if (taskData.priority !== undefined) updates.priority = taskData.priority;
+  if (taskData.dueDate !== undefined) updates.due_date = taskData.dueDate || null;
+  if (taskData.dueTime !== undefined) updates.due_time = taskData.dueTime || null;
+  if (taskData.assignee !== undefined) updates.assignee = taskData.assignee || null;
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .update(updates)
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select()
+    .maybeSingle();
+
+  throwSupabaseError(error);
+  return serializeTask(data);
+};
+
+const deleteTask = async (supabase, userId, id) => {
+  const { data, error } = await supabase
+    .from("tasks")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("id");
+
+  throwSupabaseError(error);
+  return Boolean(data?.length);
+};
+
+const countTasks = async (supabase, userId, applyFilters) => {
+  let query = supabase
+    .from("tasks")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (applyFilters) query = applyFilters(query);
+  const { count, error } = await query;
+  throwSupabaseError(error);
+  return count || 0;
+};
+
+const getTaskStats = async (supabase, userId) => {
+  const [totalTasks, pendingTasks, inProgressTasks, completedTasks] =
+    await Promise.all([
+      countTasks(supabase, userId),
+      countTasks(supabase, userId, (query) => query.eq("status", "pending")),
+      countTasks(supabase, userId, (query) => query.eq("status", "in-progress")),
+      countTasks(supabase, userId, (query) => query.eq("status", "completed")),
+    ]);
+
+  return {
+    total: totalTasks,
+    pending: pendingTasks,
+    inProgress: inProgressTasks,
+    completed: completedTasks,
+  };
+};
 
 module.exports = {
   createTask,
@@ -277,5 +142,5 @@ module.exports = {
   getTaskById,
   updateTask,
   deleteTask,
-  getTaskStats
+  getTaskStats,
 };

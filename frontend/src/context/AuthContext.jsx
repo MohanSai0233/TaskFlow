@@ -4,70 +4,65 @@ import { AuthContext } from './authContextValue'
 import {
   getCurrentUser,
   loginUser,
+  logoutUser,
   registerUser,
 } from '../services/authService'
+import { supabase } from '../services/supabase'
+
+const normalizeUser = (user) => {
+  if (!user) return null
+
+  return {
+    ...user,
+    id: user.id,
+    name: user.user_metadata?.name || user.name || user.email || 'User',
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(() =>
-    Boolean(sessionStorage.getItem('taskflow_token')),
-  )
+  const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    const token = sessionStorage.getItem('taskflow_token')
-
-    if (!token) {
-      return undefined
-    }
 
     const restoreSession = async () => {
       try {
-        const response = await getCurrentUser()
-        if (!response.user) {
-          throw new Error('Backend response must contain a user.')
-        }
-        if (!cancelled) {
-          setUser(response.user)
-          setAuthError('')
-        }
+        const currentUser = await getCurrentUser()
+        if (!cancelled) setUser(normalizeUser(currentUser))
       } catch (error) {
-        if (!cancelled) {
-          if (error.response?.status === 401) {
-            sessionStorage.removeItem('taskflow_token')
-          }
-          setUser(null)
-          setAuthError(
-            error.response?.data?.message ||
-              'Unable to restore your session. Please log in again.',
-          )
-        }
+        if (!cancelled) setAuthError(error.message || 'Unable to restore session.')
       } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
+        if (!cancelled) setLoading(false)
       }
     }
 
-    restoreSession()
+    void restoreSession()
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!cancelled) setUser(normalizeUser(session?.user))
+    })
 
     return () => {
       cancelled = true
+      subscription.unsubscribe()
     }
   }, [])
 
   const login = async (email, password) => {
     setLoading(true)
     setAuthError('')
-
     try {
-      if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
-        throw new Error('Email and password are required.')
-      }
-
       const response = await loginUser({ email: email.trim(), password })
-      return saveSession(response)
+      const currentUser = response.user
+      if (!currentUser) throw new Error('Login did not return a user.')
+      setUser(normalizeUser(currentUser))
+      return currentUser
+    } catch (error) {
+      setAuthError(error.message || 'Unable to log in.')
+      throw error
     } finally {
       setLoading(false)
     }
@@ -76,48 +71,27 @@ export function AuthProvider({ children }) {
   const register = async (name, email, password) => {
     setLoading(true)
     setAuthError('')
-
     try {
-      if (
-        typeof name !== 'string' ||
-        !name.trim() ||
-        typeof email !== 'string' ||
-        !email.trim() ||
-        typeof password !== 'string' ||
-        !password
-      ) {
-        throw new Error('All fields are required.')
-      }
-
       const response = await registerUser({
         name: name.trim(),
         email: email.trim(),
         password,
       })
-      return saveSession(response)
+      setUser(response.session ? normalizeUser(response.user) : null)
+      return response.user
+    } catch (error) {
+      setAuthError(error.message || 'Unable to register.')
+      throw error
     } finally {
       setLoading(false)
     }
   }
 
-  const saveSession = (response) => {
-    if (!response?.token || !response.user) {
-      throw new Error('Backend response must contain user and token.')
-    }
-
-    sessionStorage.setItem('taskflow_token', response.token)
-    setUser(response.user)
-    setAuthError('')
-    return response.user
-  }
-
-  const logout = () => {
-    sessionStorage.removeItem('taskflow_token')
+  const logout = async () => {
+    await logoutUser()
     setUser(null)
     setAuthError('')
   }
-
-  const isAuthenticated = Boolean(user)
 
   return (
     <AuthContext.Provider
@@ -125,7 +99,7 @@ export function AuthProvider({ children }) {
         user,
         loading,
         authError,
-        isAuthenticated,
+        isAuthenticated: Boolean(user),
         login,
         register,
         logout,

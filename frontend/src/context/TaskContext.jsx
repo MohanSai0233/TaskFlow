@@ -59,6 +59,8 @@ export function TaskProvider({ children }) {
       void Promise.resolve().then(refreshTasks)
     } else {
       requestId.current += 1
+      setTaskState({ ownerId: null, tasks: [] })
+      setTaskError({ ownerId: null, message: '' })
     }
   }, [isAuthenticated, refreshTasks])
 

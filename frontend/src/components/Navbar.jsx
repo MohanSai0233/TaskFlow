@@ -7,8 +7,8 @@ function Navbar({ isMenuOpen, onMenuClick }) {
   const { user, logout } = useAuth()
   const avatar = user?.name?.trim().charAt(0).toUpperCase() || 'U'
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     navigate('/login', { replace: true })
   }
 

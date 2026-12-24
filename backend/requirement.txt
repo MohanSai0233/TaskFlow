@@ -1,0 +1,260 @@
+TASKFLOW BACKEND REQUIREMENTS
+============================
+
+Purpose
+-------
+The backend must provide the TaskFlow REST API using Express, Supabase Auth,
+and Supabase PostgreSQL. MongoDB, Mongoose, bcryptjs, custom JWT generation,
+and JWT_SECRET must not be used.
+
+1. Runtime and dependencies
+---------------------------
+- Node.js and npm must be installed.
+- Backend dependencies:
+  - express
+  - cors
+  - dotenv
+  - @supabase/supabase-js
+- nodemon is optional and may be used for development.
+- Run:
+  cd backend
+  npm install
+
+2. Backend environment variables
+--------------------------------
+Configure the repository root .env (or backend environment as supported):
+
+PORT=5000
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+CLIENT_URL=http://localhost:5173
+NODE_ENV=development
+
+Required:
+- SUPABASE_URL: the Supabase project URL.
+- SUPABASE_PUBLISHABLE_KEY: the browser-safe/publishable key.
+- CLIENT_URL: the exact frontend origin for CORS.
+- PORT: Express port.
+
+Do not use or expose:
+- Supabase service-role/secret key
+- database password
+- JWT_SECRET
+- MongoDB/MONGO_URI credentials
+
+3. Supabase project setup
+-------------------------
+- Create a Supabase project.
+- Enable Supabase Auth.
+- Configure email/password authentication.
+- Configure redirect URL(s) for local development if required.
+- Replace placeholder values in .env with real project values.
+- Run the TaskFlow SQL in supabase/schema.sql in the Supabase SQL editor.
+- Confirm that the tasks table is in the public schema.
+- Confirm that RLS is enabled on public.tasks.
+- Confirm ownership policies allow authenticated users to read, create, update,
+  and delete only their own rows.
+
+Tasks table requirements:
+- id: UUID primary key.
+- user_id: UUID referencing auth.users(id).
+- title: required text.
+- description: text, default empty.
+- status: pending, in-progress, or completed.
+- priority: low, medium, or high.
+- due_date: optional timestamp/date.
+- created_at: timestamp with default.
+- updated_at: timestamp with default.
+
+If dueTime and assignee are included in the frontend payload, matching database
+columns and API/validation mappings must be added to the schema and task
+service. Until that decision is made, align the frontend payload with the
+defined task contract or document the extra fields explicitly.
+
+4. Express structure
+--------------------
+Maintain separation of responsibilities:
+- config/: Supabase client configuration.
+- routes/: endpoint definitions.
+- controllers/: HTTP request/response handling.
+- services/: database/business operations.
+- middleware/: authentication, validation, and error handling.
+- utils/: reusable backend helpers.
+- server.js: Express startup and route registration.
+
+Do not add MongoDB, Mongoose, custom JWT generation, bcryptjs password
+handling, or backend registration/login code.
+
+5. Supabase configuration
+-------------------------
+- Create one auth verification client for Supabase Auth lookups.
+- Create a request-scoped Supabase client using the incoming access token.
+- Apply the access token to database operations so PostgreSQL RLS receives the
+  authenticated identity.
+- A request-scoped database client must not use a service-role key.
+
+6. Authentication middleware
+----------------------------
+- Read Authorization: Bearer <access_token>.
+- Reject missing or malformed headers with 401.
+- Reject invalid or expired tokens with 401.
+- Verify the token with Supabase Auth.
+- Attach the verified Supabase user to req.user.
+- Attach the user-scoped Supabase client to req.supabase.
+- Never trust or accept a user ID supplied by the frontend for ownership.
+
+7. Required API endpoints
+-------------------------
+Base URL: /api
+
+Authentication:
+- GET /api/auth/me
+
+Task management:
+- POST /api/tasks
+- GET /api/tasks
+- GET /api/tasks/stats
+- GET /api/tasks/:id
+- PUT /api/tasks/:id
+- DELETE /api/tasks/:id
+
+Registration, login, logout, session persistence, and session restoration
+must be handled in the frontend through Supabase Auth. The backend must not
+implement custom register/login endpoints.
+
+8. API request contract
+-----------------------
+Task create/update payload:
+
+{
+  "title": "Complete project",
+  "description": "Finish API integration",
+  "status": "pending",
+  "priority": "high",
+  "dueDate": "2026-12-30"
+}
+
+Allowed statuses:
+- pending
+- in-progress
+- completed
+
+Allowed priorities:
+- low
+- medium
+- high
+
+The backend may map camelCase properties to PostgreSQL snake_case columns:
+- dueDate -> due_date
+- userId -> user_id
+- createdAt -> created_at
+- updatedAt -> updated_at
+
+9. API response contract
+------------------------
+Successful task response:
+- success: true
+- message
+- task
+
+Successful task-list response:
+- success: true
+- tasks
+- pagination
+
+Successful statistics response:
+- success: true
+- stats: { total, pending, inProgress, completed }
+
+Errors:
+- success: false
+- message
+
+Use appropriate status codes:
+- 400 for invalid payload or parameters.
+- 401 for missing, invalid, or expired authentication.
+- 404 for missing task records.
+- 500 for unexpected server errors.
+
+Not-found update/delete operations must not silently report success.
+
+10. Validation and ownership
+----------------------------
+- Validate task title, description, status, priority, and due date.
+- Validate UUID task IDs.
+- Derive ownership from the verified Supabase user.
+- Filter and mutate task rows by user_id.
+- Enforce ownership in RLS.
+- Do not disable RLS.
+- Prevent authenticated users from reading or modifying other users' tasks.
+
+11. Task statistics
+-------------------
+GET /api/tasks/stats must return counts for:
+- total
+- pending
+- in-progress
+- completed
+
+The response field for in-progress must be inProgress.
+
+12. CORS and server startup
+---------------------------
+- Allow the configured CLIENT_URL origin.
+- Parse JSON request bodies.
+- Register /api/auth and /api/tasks routers.
+- Include not-found and global error middleware.
+- Load root or backend environment configuration consistently.
+- Start successfully without MongoDB.
+
+13. Completion checklist
+------------------------
+- [ ] Supabase project created.
+- [ ] Supabase email/password Auth configured.
+- [ ] Real Supabase URL and publishable key added locally.
+- [ ] supabase/schema.sql applied successfully.
+- [ ] tasks table and RLS policies verified.
+- [ ] Backend dependencies installed.
+- [ ] Express server starts successfully.
+- [ ] Missing/invalid Authorization header returns 401.
+- [ ] /api/auth/me returns the verified user.
+- [ ] Create task works for an authenticated user.
+- [ ] List task works for an authenticated user.
+- [ ] Get task works for the task owner.
+- [ ] Update task works for the task owner.
+- [ ] Delete task works for the task owner.
+- [ ] Statistics return correct counts.
+- [ ] Cross-user task access is blocked.
+- [ ] Invalid payloads return 400.
+- [ ] Missing task operations return 404.
+- [ ] Frontend build passes.
+- [ ] Backend syntax checks pass.
+- [ ] Live Supabase registration/login/task CRUD tests pass.
+
+14. Commands
+------------
+Backend:
+cd backend
+npm install
+npm run dev
+
+Backend production-style start:
+cd backend
+npm start
+
+Frontend:
+cd frontend
+npm install
+npm run dev
+
+15. Remaining unresolved items
+------------------------------
+- Real Supabase credentials are required.
+- Supabase schema/policies must be applied manually.
+- Live network/Auth/PostgreSQL tests cannot pass with placeholder values.
+- Due-time/assignee should be removed from the task payload or fully added to
+  the database/API contract.
+- Error middleware should be reviewed to remove stale MongoDB/Mongoose logic.
+- Backend delete success should be based on actual deleted-row confirmation.
+- Frontend and backend response shapes and normalized user fields should remain
+  consistent.

@@ -12,7 +12,9 @@ const createTask = async (req, res, next) => {
       description,
       priority,
       status,
-      dueDate
+      dueDate,
+      dueTime,
+      assignee
     } = req.body;
 
     // Validate required field
@@ -27,20 +29,20 @@ const createTask = async (req, res, next) => {
     const userId = req.user.id || req.user._id;
 
     // Call service layer
-    const task = await taskService.createTask(userId, {
+    const task = await taskService.createTask(req.supabase, userId, {
       title,
       description,
       priority,
       status,
-      dueDate
+      dueDate,
+      dueTime,
+      assignee
     });
 
     return res.status(201).json({
       success: true,
       message: "Task created successfully",
-      data: {
-        task
-      }
+      task
     });
 
   } catch (error) {
@@ -100,7 +102,7 @@ const getTasks = async (req, res, next) => {
     }
 
     // Call service layer
-    const result = await taskService.getTasks(userId, {
+    const result = await taskService.getTasks(req.supabase, userId, {
       status,
       priority,
       search,
@@ -111,14 +113,12 @@ const getTasks = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Tasks fetched successfully",
-      data: {
-        tasks: result.tasks,
-        pagination: {
-          total: result.total,
-          page,
-          limit,
-          totalPages: Math.ceil(result.total / limit)
-        }
+      tasks: result.tasks,
+      pagination: {
+        total: result.total,
+        page,
+        limit,
+        totalPages: Math.ceil(result.total / limit)
       }
     });
 
@@ -138,14 +138,18 @@ const getTaskById = async (req, res, next) => {
     const { id } = req.params;
 
     // Call service layer
-    const task = await taskService.getTaskById(userId, id);
+    const task = await taskService.getTaskById(req.supabase, userId, id);
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found"
+      });
+    }
 
     return res.status(200).json({
       success: true,
       message: "Task fetched successfully",
-      data: {
-        task
-      }
+      task
     });
 
   } catch (error) {
@@ -169,7 +173,9 @@ const updateTask = async (req, res, next) => {
       "description",
       "status",
       "priority",
-      "dueDate"
+      "dueDate",
+      "dueTime",
+      "assignee"
     ];
 
     const updates = {};
@@ -224,17 +230,22 @@ const updateTask = async (req, res, next) => {
 
     // Call service layer
     const task = await taskService.updateTask(
+      req.supabase,
       userId,
       id,
       updates
     );
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found"
+      });
+    }
 
     return res.status(200).json({
       success: true,
       message: "Task updated successfully",
-      data: {
-        task
-      }
+      task
     });
 
   } catch (error) {
@@ -253,7 +264,13 @@ const deleteTask = async (req, res, next) => {
     const { id } = req.params;
 
     // Call service layer
-    await taskService.deleteTask(userId, id);
+    const deleted = await taskService.deleteTask(req.supabase, userId, id);
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found"
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -275,14 +292,12 @@ const getTaskStats = async (req, res, next) => {
     const userId = req.user.id || req.user._id;
 
     // Call service layer
-    const stats = await taskService.getTaskStats(userId);
+    const stats = await taskService.getTaskStats(req.supabase, userId);
 
     return res.status(200).json({
       success: true,
       message: "Task statistics fetched successfully",
-      data: {
-        stats
-      }
+      stats
     });
 
   } catch (error) {
