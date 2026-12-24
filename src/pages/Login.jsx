@@ -5,7 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 
 function Login() {
   const navigate = useNavigate()
-  const { login, loading } = useAuth()
+  const { login, loading, authError } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -19,9 +19,10 @@ function Login() {
       navigate('/dashboard')
     } catch (loginError) {
       setError(
-        loginError instanceof Error
-          ? loginError.message
-          : 'Unable to log in. Please try again.',
+        loginError.response?.data?.message ||
+          (loginError instanceof Error
+            ? loginError.message
+            : 'Unable to log in. Please try again.'),
       )
     }
   }
@@ -32,9 +33,9 @@ function Login() {
         <h1>Welcome Back</h1>
         <p>Login to your TaskFlow account</p>
 
-        {error && (
+        {(error || authError) && (
           <div className="auth-error" role="alert">
-            {error}
+            {error || authError}
           </div>
         )}
 

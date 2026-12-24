@@ -20,9 +20,10 @@ function Register() {
       navigate('/dashboard')
     } catch (registrationError) {
       setError(
-        registrationError instanceof Error
-          ? registrationError.message
-          : 'Unable to create your account. Please try again.',
+        registrationError.response?.data?.message ||
+          (registrationError instanceof Error
+            ? registrationError.message
+            : 'Unable to create your account. Please try again.'),
       )
     }
   }

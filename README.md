@@ -1,16 +1,23 @@
-# React + Vite
+# TaskFlow frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Run locally
 
-Currently, two official plugins are available:
+The frontend expects the TaskFlow API to run at `http://localhost:5000/api`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+In PowerShell, from this `frontend` directory:
 
-## React Compiler
+```powershell
+Copy-Item .env.example .env
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Set `VITE_API_URL` in `.env` if the backend uses another URL. Restart Vite after changing it. The API server must be running separately and allow the frontend origin (`http://localhost:5173`) through CORS.
 
-## Expanding the Oxlint configuration
+The frontend expects authentication responses to contain `user` and `token`, task-list responses to contain `tasks`, and task-by-ID/create/update responses to contain `task`.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Validation
+
+```powershell
+npm run lint
+npm run build
+```

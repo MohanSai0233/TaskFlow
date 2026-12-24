@@ -27,10 +27,14 @@ function RecentTasks({ tasks }) {
       ) : (
         <div className="task-list">
           {recentTasks.map((task) => (
-            <div className="recent-task-row" key={task.id}>
+            <div className="recent-task-row" key={task._id || task.id}>
               <div className="recent-task-info">
                 <h3>{task.title}</h3>
-                <span>Due: {task.dueDate || 'Not set'}</span>
+                <span>
+                  Due: {task.dueDate
+                    ? new Date(task.dueDate).toLocaleDateString()
+                    : 'Not set'}
+                </span>
               </div>
 
               <span className={`task-status status-${task.status}`}>
